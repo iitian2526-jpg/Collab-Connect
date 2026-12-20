@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { isSmsProviderConfigured } from "@/lib/auth/messaging-provider";
 import { withApiErrorBoundary } from "@/lib/security/api-guard";
 import {
   normalizeE164Phone,
@@ -13,6 +14,17 @@ const MobileOtpReqSchema = z.object({
 
 export async function POST(req: NextRequest) {
   return withApiErrorBoundary(async () => {
+    if (process.env.NODE_ENV === "production" && !isSmsProviderConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "Mobile SMS recovery is not enabled yet in this environment. Please use Email Reset instead.",
+          smsConfigured: false,
+        },
+        { status: 503 }
+      );
+    }
+
     const raw = await req.json().catch(() => null);
     const parsed = MobileOtpReqSchema.safeParse(raw);
     if (!parsed.success) {

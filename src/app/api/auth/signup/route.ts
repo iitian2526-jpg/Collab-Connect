@@ -8,8 +8,10 @@ import {
 } from "@/lib/security/password-reset";
 import { checkApiRateLimit } from "@/lib/security/rate-limit";
 import { sanitizePlainText } from "@/lib/security/sanitize";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   createSupabaseServerClient,
+  getMissingSupabaseEnvVars,
   isSupabaseServerConfigured,
 } from "@/lib/supabase/server";
 
@@ -95,14 +97,23 @@ export async function POST(req: NextRequest) {
       });
 
       if (error) {
+        const alreadyRegistered = error.message
+          ?.toLowerCase()
+          .includes("already registered");
         return NextResponse.json(
-          { error: "Could not complete registration. Check details or sign in." },
+          {
+            error: alreadyRegistered
+              ? "An account with this email already exists. Please sign in or reset your password."
+              : "Could not complete registration. Check details or sign in.",
+          },
           { status: 400 }
         );
       }
 
       if (data.user) {
-        await supabase.from("profiles").upsert({
+        const admin = createSupabaseAdminClient();
+        const profileClient = admin ?? supabase;
+        await profileClient.from("profiles").upsert({
           id: data.user.id,
           role: parsed.data.role,
           full_name: cleanName,
@@ -123,8 +134,14 @@ export async function POST(req: NextRequest) {
     }
 
     if (!isDemoModeEnabled()) {
+      const missing = getMissingSupabaseEnvVars();
       return NextResponse.json(
-        { error: "Supabase registration is not configured for this environment." },
+        {
+          error: `Supabase registration is not configured: missing ${missing.join(
+            ", "
+          )}. Add them in Vercel Project Settings -> Environment Variables (or .env.local) and redeploy.`,
+          missingEnvVars: missing,
+        },
         { status: 503 }
       );
     }

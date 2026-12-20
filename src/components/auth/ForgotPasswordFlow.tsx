@@ -43,6 +43,7 @@ export function ForgotPasswordFlow({
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [smsUnavailable, setSmsUnavailable] = useState(false);
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -79,9 +80,14 @@ export function ForgotPasswordFlow({
         if (typeof data.cooldownRemainingSec === "number") {
           setCooldownSec(data.cooldownRemainingSec);
         }
+        if (data.smsConfigured === false) {
+          setSmsUnavailable(true);
+        }
         setError(data.error ?? "Unable to process reset request.");
         return;
       }
+
+      setSmsUnavailable(false);
 
       setCooldownSec(60);
       setFeedback(
@@ -345,7 +351,24 @@ export function ForgotPasswordFlow({
       {feedback && step !== "done" && (
         <p className="mt-3 text-xs text-[#D4D4D8]">{feedback}</p>
       )}
-      {error && <p className="mt-3 text-xs text-[#EF4444]">{error}</p>}
+      {error && (
+        <div className="mt-3 space-y-2">
+          <p className="text-xs text-[#EF4444]">{error}</p>
+          {smsUnavailable && channel === "sms" && (
+            <SecondaryButton
+              type="button"
+              onClick={() => {
+                setChannel("email");
+                setSmsUnavailable(false);
+                setError(null);
+              }}
+              className="w-full py-1.5 text-xs"
+            >
+              Switch to Email Reset
+            </SecondaryButton>
+          )}
+        </div>
+      )}
     </CrimsonCard>
   );
 }

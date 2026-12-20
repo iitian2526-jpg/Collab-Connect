@@ -10,6 +10,19 @@ export interface DeliveryResult {
     | "unconfigured";
 }
 
+export function isEmailProviderConfigured(): boolean {
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const resendFrom = process.env.RESEND_FROM_EMAIL?.trim();
+  return Boolean((resendKey && resendFrom) || isSupabaseServerConfigured());
+}
+
+export function isSmsProviderConfigured(): boolean {
+  const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const token = process.env.TWILIO_AUTH_TOKEN?.trim();
+  const from = process.env.TWILIO_FROM_NUMBER?.trim();
+  return Boolean(sid && token && from);
+}
+
 /**
  * Sends a time-limited Email password-reset OTP / link strictly from server-side.
  * Never logs raw emails, tokens, or OTPs.
@@ -19,8 +32,8 @@ export async function deliverEmailPasswordReset(params: {
   otp: string;
   redirectUrl: string;
 }): Promise<DeliveryResult> {
-  const resendKey = process.env.RESEND_API_KEY;
-  const resendFrom = process.env.RESEND_FROM_EMAIL;
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const resendFrom = process.env.RESEND_FROM_EMAIL?.trim();
 
   if (resendKey && resendFrom) {
     try {
@@ -78,9 +91,9 @@ export async function deliverSmsOtp(params: {
   toPhoneE164: string;
   otp: string;
 }): Promise<DeliveryResult> {
-  const sid = process.env.TWILIO_ACCOUNT_SID;
-  const token = process.env.TWILIO_AUTH_TOKEN;
-  const from = process.env.TWILIO_FROM_NUMBER;
+  const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const token = process.env.TWILIO_AUTH_TOKEN?.trim();
+  const from = process.env.TWILIO_FROM_NUMBER?.trim();
 
   if (sid && token && from) {
     try {

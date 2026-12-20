@@ -11,6 +11,7 @@ import { hashIdentifier, verifyPassword } from "@/lib/security/crypto";
 import { checkApiRateLimit } from "@/lib/security/rate-limit";
 import {
   createSupabaseServerClient,
+  getMissingSupabaseEnvVars,
   isSupabaseServerConfigured,
 } from "@/lib/supabase/server";
 
@@ -93,8 +94,14 @@ export async function POST(req: NextRequest) {
 
     // 2. Demo mode fallback (verifies scrypt hash if user set/reset password, or allows demo password check)
     if (!isDemoModeEnabled()) {
+      const missing = getMissingSupabaseEnvVars();
       return NextResponse.json(
-        { error: "Authentication provider is not configured." },
+        {
+          error: `Authentication provider is not configured: missing ${missing.join(
+            ", "
+          )}. Add them in Vercel Project Settings -> Environment Variables (or .env.local) and redeploy.`,
+          missingEnvVars: missing,
+        },
         { status: 503 }
       );
     }
