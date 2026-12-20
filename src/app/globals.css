@@ -1,0 +1,153 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cc-bg: #050505;
+  --cc-bg-secondary: #0a0a0c;
+  --cc-card: #0f0f12;
+  --cc-red-deep: #991b1b;
+  --cc-red-primary: #dc2626;
+  --cc-red-bright: #ef4444;
+  --cc-silver: #d4d4d8;
+  --cc-text: #ffffff;
+  --cc-text-muted: #a1a1aa;
+}
+
+html,
+body {
+  background-color: var(--cc-bg);
+  color: var(--cc-text);
+  min-height: 100%;
+  overflow-x: hidden;
+}
+
+/* Subtle dark micro-hex mesh texture with crimson ambient glow */
+.cc-hex-mesh {
+  background-color: #050505;
+  background-image:
+    radial-gradient(
+      circle at 50% 18%,
+      rgba(220, 38, 38, 0.22) 0%,
+      rgba(153, 27, 27, 0.1) 36%,
+      rgba(5, 5, 5, 0.97) 72%
+    ),
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    radial-gradient(rgba(220, 38, 38, 0.05) 1px, transparent 1px);
+  background-size: 100% 100%, 16px 16px, 32px 32px;
+  background-position: 0 0, 0 0, 8px 8px;
+}
+
+/* Dark charcoal card (#0F0F12) with crisp metallic silver/white border */
+.cc-card {
+  background: linear-gradient(
+    180deg,
+    rgba(20, 20, 24, 0.96) 0%,
+    rgba(15, 15, 18, 0.98) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(0, 0, 0, 0.85);
+  transition:
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.cc-card:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 25px rgba(220, 38, 38, 0.25),
+    0 18px 40px rgba(0, 0, 0, 0.92);
+}
+
+.cc-silver-text {
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 56%, #8e8e98 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* GPU-only sweeping silver sheen on hover */
+.cc-sheen-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.cc-sheen-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.32) 50%,
+    transparent 100%
+  );
+  transform: translateX(-160%) skewX(-18deg);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.cc-sheen-btn:hover::after {
+  transform: translateX(260%) skewX(-18deg);
+}
+
+/* Dark-crimson shimmering skeleton loader (GPU transform only) */
+@keyframes cc-crimson-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.cc-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: #0f0f12;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cc-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(220, 38, 38, 0.16) 45%,
+    rgba(255, 255, 255, 0.08) 52%,
+    transparent 100%
+  );
+  animation: cc-crimson-shimmer 1.6s infinite ease-in-out;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-sheen-btn::after,
+  .cc-skeleton::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Custom dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #050505;
+}
+::-webkit-scrollbar-thumb {
+  background: #271014;
+  border-radius: 4px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #dc2626;
+}
