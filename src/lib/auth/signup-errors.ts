@@ -105,6 +105,22 @@ export function mapSupabaseSignupError(err: {
   }
 
   if (
+    status === 0 ||
+    msg.includes("fetch failed") ||
+    msg.includes("failed to fetch") ||
+    msg.includes("enotfound") ||
+    msg.includes("econnrefused") ||
+    msg.includes("invalid url")
+  ) {
+    return {
+      status: 503,
+      errorCode: "AUTH_CONFIG_ERROR",
+      error:
+        "Unable to reach the authentication server. Please verify NEXT_PUBLIC_SUPABASE_URL and ensure your Supabase project is active.",
+    };
+  }
+
+  if (
     msg.includes("invalid api key") ||
     msg.includes("invalid jwt") ||
     status === 401 ||

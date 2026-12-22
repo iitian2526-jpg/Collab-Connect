@@ -34,6 +34,10 @@ test("mapSupabaseSignupError identifies weak password, invalid email, config mis
     "INVALID_EMAIL"
   );
   assert.equal(
+    mapSupabaseSignupError({ message: "fetch failed", status: 0 }).errorCode,
+    "AUTH_CONFIG_ERROR"
+  );
+  assert.equal(
     mapSupabaseSignupError({ message: "Invalid API key", status: 401 }).errorCode,
     "AUTH_CONFIG_ERROR"
   );
