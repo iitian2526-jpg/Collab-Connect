@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { mapSupabaseSignupError } from "@/lib/auth/signup-errors";
 import { isDemoModeEnabled } from "@/lib/auth/session";
 import { withApiErrorBoundary } from "@/lib/security/api-guard";
 import {
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         {
+          errorCode: "VALIDATION_ERROR",
           error:
             parsed.error.issues[0]?.message ?? "Invalid registration details.",
         },
@@ -62,7 +64,10 @@ export async function POST(req: NextRequest) {
 
     if (parsed.data.phoneNumber?.trim() && !phoneE164) {
       return NextResponse.json(
-        { error: "Please enter a valid mobile number with country code." },
+        {
+          errorCode: "VALIDATION_ERROR",
+          error: "Please enter a valid mobile number with country code.",
+        },
         { status: 400 }
       );
     }
@@ -71,15 +76,53 @@ export async function POST(req: NextRequest) {
       const supabase = await createSupabaseServerClient();
       if (!supabase) {
         return NextResponse.json(
-          { error: "Authentication service unavailable." },
+          {
+            errorCode: "AUTH_CONFIG_ERROR",
+            error: "Authentication service unavailable.",
+          },
           { status: 503 }
         );
       }
 
+      const admin = createSupabaseAdminClient();
       const origin = new URL(req.url).origin;
       const cleanName = sanitizePlainText(parsed.data.fullName, 100);
       const email = parsed.data.email.trim().toLowerCase();
 
+      // Pre-check optional phone uniqueness via admin client so duplicate phones
+      // don't fail silently or create orphan auth.users rows.
+      if (admin && phoneE164) {
+        const { data: existingPhone, error: phoneLookupErr } = await admin
+          .from("profiles")
+          .select("id")
+          .eq("phone_e164", phoneE164)
+          .maybeSingle();
+
+        if (phoneLookupErr) {
+          const mapped = mapSupabaseSignupError({
+            message: phoneLookupErr.message,
+            code: phoneLookupErr.code,
+          });
+          if (mapped.errorCode === "AUTH_CONFIG_ERROR") {
+            return NextResponse.json(
+              { errorCode: mapped.errorCode, error: mapped.error },
+              { status: mapped.status }
+            );
+          }
+        } else if (existingPhone) {
+          return NextResponse.json(
+            {
+              errorCode: "DUPLICATE_PHONE",
+              error:
+                "This mobile number is already registered to another account. Sign in or use a different number.",
+            },
+            { status: 409 }
+          );
+        }
+      }
+
+      // Store phone_e164 in user_metadata only (never top-level `phone`), so optional
+      // phone recovery never triggers or blocks on SMS OTP provider configuration.
       const { data, error } = await supabase.auth.signUp({
         email,
         password: parsed.data.password,
@@ -97,30 +140,93 @@ export async function POST(req: NextRequest) {
       });
 
       if (error) {
-        const alreadyRegistered = error.message
-          ?.toLowerCase()
-          .includes("already registered");
+        console.error("[signup] supabase auth error", {
+          code: error.code ?? null,
+          status: error.status ?? null,
+        });
+        const mapped = mapSupabaseSignupError(error);
+        return NextResponse.json(
+          { errorCode: mapped.errorCode, error: mapped.error },
+          { status: mapped.status }
+        );
+      }
+
+      // When email-enumeration protection is enabled, Supabase returns a user with
+      // an empty identities array instead of an error for an already-registered email.
+      if (
+        data.user &&
+        Array.isArray(data.user.identities) &&
+        data.user.identities.length === 0
+      ) {
         return NextResponse.json(
           {
-            error: alreadyRegistered
-              ? "An account with this email already exists. Please sign in or reset your password."
-              : "Could not complete registration. Check details or sign in.",
+            errorCode: "ALREADY_REGISTERED",
+            error:
+              "An account with this email already exists. Please sign in or reset your password.",
           },
-          { status: 400 }
+          { status: 409 }
         );
       }
 
       if (data.user) {
-        const admin = createSupabaseAdminClient();
         const profileClient = admin ?? supabase;
-        await profileClient.from("profiles").upsert({
-          id: data.user.id,
-          role: parsed.data.role,
-          full_name: cleanName,
-          email,
-          phone_e164: phoneE164,
-          ai_personalization_opt_in: parsed.data.aiPersonalizationOptIn,
-        });
+        const { error: profileError } = await profileClient
+          .from("profiles")
+          .upsert(
+            {
+              id: data.user.id,
+              role: parsed.data.role,
+              full_name: cleanName,
+              email,
+              phone_e164: phoneE164,
+              ai_personalization_opt_in: parsed.data.aiPersonalizationOptIn,
+            },
+            { onConflict: "id" }
+          );
+
+        if (profileError) {
+          console.error("[signup] profile upsert error", {
+            code: profileError.code ?? null,
+          });
+          if (
+            profileError.code === "23505" &&
+            profileError.message?.toLowerCase().includes("phone")
+          ) {
+            return NextResponse.json(
+              {
+                errorCode: "DUPLICATE_PHONE",
+                error:
+                  "This mobile number is already registered to another account. Sign in or use a different number.",
+              },
+              { status: 409 }
+            );
+          }
+          // Only fail if admin client is configured (since anon client lacks session before email confirmation)
+          if (admin) {
+            const mapped = mapSupabaseSignupError({
+              message: profileError.message,
+              code: profileError.code,
+              status: 500,
+            });
+            return NextResponse.json(
+              { errorCode: mapped.errorCode, error: mapped.error },
+              { status: mapped.status }
+            );
+          }
+        } else if (admin || data.session) {
+          if (parsed.data.role === "creator") {
+            await profileClient
+              .from("creator_profiles")
+              .upsert({ user_id: data.user.id }, { onConflict: "user_id" });
+          } else {
+            await profileClient
+              .from("brand_profiles")
+              .upsert(
+                { user_id: data.user.id, company_name: cleanName },
+                { onConflict: "user_id" }
+              );
+          }
+        }
       }
 
       return NextResponse.json(

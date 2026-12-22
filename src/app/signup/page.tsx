@@ -24,6 +24,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -31,6 +32,7 @@ export default function SignupPage() {
     setLoading(true);
     setStatus(null);
     setError(null);
+    setErrorCode(null);
 
     try {
       const res = await fetch("/api/auth/signup", {
@@ -49,9 +51,13 @@ export default function SignupPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "Unable to register account.");
+        setErrorCode(typeof data.errorCode === "string" ? data.errorCode : null);
         return;
       }
       setStatus(data.message ?? "Registration submitted.");
+    } catch {
+      setError("Network error while creating account. Please try again.");
+      setErrorCode("NETWORK_ERROR");
     } finally {
       setLoading(false);
     }
@@ -182,7 +188,21 @@ export default function SignupPage() {
         </form>
 
         {status && <p className="mt-3 text-center text-xs text-[#D4D4D8]">{status}</p>}
-        {error && <p className="mt-3 text-center text-xs text-[#EF4444]">{error}</p>}
+        {error && (
+          <div className="mt-3 rounded-lg border border-[#EF4444]/40 bg-[#991B1B]/15 p-3 text-center text-xs text-[#FCA5A5]">
+            <p>{error}</p>
+            {(errorCode === "ALREADY_REGISTERED" || errorCode === "DUPLICATE_PHONE") && (
+              <div className="mt-2 flex items-center justify-center gap-3 text-[11px]">
+                <Link href="/login" className="font-semibold text-white underline">
+                  Go to Sign in
+                </Link>
+                <Link href="/forgot-password" className="font-semibold text-[#EF4444] underline">
+                  Reset Password
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
 
         <p className="mt-4 text-center text-xs text-[#A1A1AA]">
           Already registered?{" "}
